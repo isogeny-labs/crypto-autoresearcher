@@ -24,6 +24,14 @@ is the canonical inter-agent contract: load a section when a step reaches it
 ("Research direction" and "Knowledge retrieval" are the usual two), not the
 whole file.
 
+## Authorized scope
+
+Work only on public benchmark instances, published challenge curves, toy or
+synthetic parameters, and systems you own or are explicitly authorized to test.
+Do not develop or test operational attacks against production keys, wallets,
+accounts, or third-party systems. If a task requires a non-public target, stop
+and ask for written authorization before proceeding.
+
 ## Operating rules
 
 - Every proposal must be a complete `idea` record per the schema in

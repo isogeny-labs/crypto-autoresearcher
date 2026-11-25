@@ -127,6 +127,15 @@ an incomplete protocol is completed or records its impediment, never parked on
 the user. Approval asserts nothing about the hypothesis. It covers the five CM
 proposals prospectively; immutable artifacts stay as written.
 
+## Authorized target scope
+
+Work in this repository is limited to public benchmark instances, published
+challenge curves, toy or synthetic parameters, and systems the owner operates
+or is explicitly authorized to test. Do not develop or test operational
+attacks against production keys, wallets, accounts, or third-party systems.
+A task that requires a non-public target stops and asks for written
+authorization before proceeding.
+
 ## Model policy
 
 Permissions: the role contract. Inference requirements:
