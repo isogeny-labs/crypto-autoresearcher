@@ -9,14 +9,29 @@ mechanism: >-
 disposition: open_next_step
 next_action:
   step: >-
-    Write and review the simulation lemma of H-CLGP-63f471 / IDEA-20260807-1b7241. In a curve-aware
-    generic group model where the adversary also gets free class-group action on curves, show
-    ECDLP still needs Omega(sqrt N) group operations. State quantifier order and the size-gap
-    argument (h ~ p^{1/2} vs N ~ p, IDEA-20260807-bbdcf3).
+    The simulation lemma is DONE (2026-12-04, isogeny-labs/crypto
+    research/p192_cg_simulator_20261204/, PRs #6851/#6854/#6858/#6866): the naive free-uncounted
+    formulation is REFUTED by the loop-scalar scan (closed class walks act as scalar
+    multiplications on labels; a real 5-curve F_61 class finds every uniform d with 0 group
+    operations and at most 1500 free moves); the corrected formulation with class moves counted
+    as oracle calls HOLDS with the explicit bound P_succ <= (B^2/2 + B + 4)/(N-1) + 1/(N-1)
+    (master-process coupling handles adaptivity; the h ~ p^{1/2} size gap never enters), is
+    validated empirically at N = 9007 (quadratic growth, crossing at B ~ 8 sqrt N), and its
+    counting core is formalized in dependency-free core Lean 4 (axiom audit: propext +
+    Quot.sound only). Remaining: the bridge question itself -- an explicit computable bridge
+    from CM/class-group structure (vectorization oracle, ray-class fibers, level structures)
+    to a sub-sqrt(N) ECDLP on a prime-order instance, or a proof that none exists. Any such
+    bridge must be non-generic: it must exploit structure outside the curve-aware generic
+    model with counted moves, since the corrected simulator bounds that model at Omega(sqrt N)
+    total calls. The ray-sign sub-problem is separately closed on P-192 (isogeny-labs/crypto
+    research/p192_ray_nongalois_20261203/, PRs #6762-#6841): all cheap-and-total non-Galois
+    point selectors are torus power maps or composites, all screened non-exact at structured
+    parameters, with the exactness-window law bounding every small-scale artifact at gate
+    ratio <= 2.3 against P-192 at ~2^94.
   discriminates: >-
-    A checked simulator closes the lane at exponent 1/2 with a theorem. A place where the
-    simulation fails names the one bridge (for example the ray-class level fiber of IDEA-20260812-a3720a)
-    that a concrete reduction must use.
+    A concrete bridge map with fully charged sub-sqrt(N) cost reopens the lane. A non-generic
+    model extension of the simulator that still bounds the bridge shape would close the lane
+    at exponent 1/2 with a theorem.
 evidence:
 - repo: crypto-autoresearcher
   path: analysis/endomorphism-isogeny-decomposition/DECOMPOSITION.md
@@ -24,6 +39,15 @@ evidence:
 - repo: crypto
   path: RESEARCH_ISOGENY_LOOP_GLV.md
   note: relation lattice of Cl(O) computed for challenge curves, h about sqrt(q)
+- repo: crypto
+  path: research/p192_cg_simulator_20261204/PROOF.md
+  note: simulation lemma written, reviewed, corrected; naive form refuted by the loop-scalar scan; explicit bound with full proof
+- repo: crypto
+  path: research/p192_cg_simulator_20261204/lean/SimulatorBound.lean
+  note: counting core formalized in dependency-free core Lean 4 (simulator_bound, probability_corollary; constructive)
+- repo: crypto
+  path: research/p192_ray_nongalois_20261203/REPORT.md
+  note: P-192 ray-sign closure; all total non-Galois selectors are torus power maps or composites, screened non-exact
 ledger_refs:
 - H-CLGP-63f471
 - H-CLGP-26d035
@@ -46,4 +70,4 @@ forecloses:
 areas:
 - CLGP
 - JINV
-last_reviewed: '2026-10-24'
+last_reviewed: '2026-12-04'
