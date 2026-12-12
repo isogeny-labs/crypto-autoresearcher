@@ -1,0 +1,81 @@
+# artifact-store: no-pull (classifies committed blobs by their 4-byte magic only)
+name: vault-plaintext-gate
+
+# VAULT.md's invariant is that every non-bootstrap file is AES-256-SIV
+# ciphertext. tools/vault/vaultctl.py has proved that for a whole tree since
+# the vault landed, but NO WORKFLOW EVER RAN IT, so the invariant held only as
+# long as every contributor's Git had the clean filter configured. Git fails
+# closed only once that filter exists; with no filter it commits plaintext
+# silently. By 2026-12-04 main carried 6,897 plaintext files that must have
+# been ciphertext -- 106 ledger decisions, 107 proposals, 205 handoffs,
+# experiment records and research results -- in a public repository. This
+# workflow is the missing gate.
+#
+# THERE IS DELIBERATELY NO "Unlock research vault" STEP. Classifying a blob
+# reads only its four-byte magic, so this job needs no KEY, no cryptography
+# wheel and no secret. That is what lets it run on a fork's pull request,
+# which is one of the places a leak can arrive from.
+#
+# SCOPE. The pull-request job fails only on paths the branch ADDS as
+# plaintext; a file it merely inherited is reported, because fixing that needs
+# the key the branch may not hold. The main job reports the existing backlog
+# without failing, so the number is visible on every push and can only shrink.
+# A check that is red for everyone is a check everyone learns to ignore, and
+# its first failure masks the rest.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vault-plaintext-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: the gate diffs against the live base branch, not the
+          # frozen pull_request.base.sha, which is not refreshed by later
+          # pushes and would attribute the base branch's own changes to this
+          # branch (the same trap validate.yml documents).
+          fetch-depth: 0
+          sparse-checkout: |
+            .github/scripts
+            tools/vault
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The gate's own logic is checked where it runs. No KEY, no crypto.
+      - name: Gate regressions
+        run: python3 -B .github/scripts/test_vault_plaintext_gate.py
+
+      - name: No new plaintext in this pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          python3 -B .github/scripts/vault_plaintext_gate.py \
+            --base "origin/${BASE_REF}" --ref HEAD
+
+      - name: Report the plaintext backlog on main
+        if: github.event_name != 'pull_request'
+        run: python3 -B .github/scripts/vault_plaintext_gate.py --ref HEAD --max-report 40
