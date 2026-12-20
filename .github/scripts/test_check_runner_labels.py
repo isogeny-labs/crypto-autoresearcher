@@ -261,3 +261,34 @@ class PolicyWorkflowInvocation(unittest.TestCase):
                         checked += 1
         if not checked:
             self.skipTest("no policy workflow invokes the gate")
+
+
+class MatrixIndirection(unittest.TestCase):
+    def _repo(self, body):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        os.makedirs(os.path.join(tmp.name, ".github", "workflows"))
+        with open(os.path.join(tmp.name, ".github", "workflows", "w.yml"), "w") as fh:
+            fh.write(body)
+        return tmp.name
+
+    def test_hosted_label_hidden_in_a_matrix_is_caught(self):
+        root = self._repo(
+            "on:\n  push:\njobs:\n  a:\n    strategy:\n      matrix:\n"
+            "        os: [ubuntu-latest, macos-15]\n"
+            "    runs-on: ${{ matrix.os }}\n")
+        self.assertEqual(mod.main(["--root", root]), 1)
+
+    def test_self_hosted_matrix_passes(self):
+        root = self._repo(
+            "on:\n  push:\njobs:\n  a:\n    strategy:\n      matrix:\n"
+            "        os: [wrx90, crypto-gke-linux]\n"
+            "    runs-on: ${{ matrix.os }}\n")
+        self.assertEqual(mod.main(["--root", root]), 0)
+
+    def test_matrix_include_form_is_read(self):
+        root = self._repo(
+            "on:\n  push:\njobs:\n  a:\n    strategy:\n      matrix:\n"
+            "        include:\n          - { os: ubuntu-latest, cc: gcc }\n"
+            "    runs-on: ${{ matrix.os }}\n")
+        self.assertEqual(mod.main(["--root", root]), 1)

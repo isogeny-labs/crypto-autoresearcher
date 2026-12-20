@@ -183,6 +183,35 @@ def _join(lines: list[str], index: int) -> tuple[str, int]:
     return " ".join(value.split()), used
 
 
+MATRIX_REF = re.compile(r"^\$\{\{\s*matrix\.(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
+
+
+def matrix_values(lines: list[str], start: int, end: int, key: str) -> list[str]:
+    """The values a job's `strategy.matrix.<key>` can take.
+
+    `runs-on: ${{ matrix.os }}` hides its labels in the matrix, so a job can
+    name ubuntu-latest without the string appearing anywhere near runs-on.
+    """
+    out: list[str] = []
+    for i in range(start, end):
+        line = lines[i]
+        # os: [a, b]  /  os: a
+        flow = re.match(r"^\s*%s:\s*(.+?)\s*$" % re.escape(key), line)
+        if flow:
+            raw = flow.group(1)
+            if raw.startswith("["):
+                out += [v.strip().strip("'\"") for v in raw[1:-1].split(",")
+                        if v.strip()]
+            elif raw and not raw.startswith("#"):
+                out.append(raw.strip("'\""))
+            continue
+        # include entries: - { os: ubuntu-latest, cc: gcc }
+        for hit in re.finditer(r"[{,]\s*%s:\s*([A-Za-z0-9._-]+)" % re.escape(key),
+                               line):
+            out.append(hit.group(1))
+    return out
+
+
 def _job_spans(lines: list[str]) -> list[tuple[int, int, int]]:
     """(start, end, body_indent) for each job under `jobs:`."""
     top = next((i for i, l in enumerate(lines)
@@ -297,6 +326,14 @@ def scan(paths: list[str], root: str, public: bool) -> dict[str, list[str]]:
             verdict = classify(value, public=public,
                                target_trigger=target_trigger,
                                job_if=cond, untrusted=untrusted)
+            ref = MATRIX_REF.match(value)
+            if verdict == "ok" and ref and span:
+                vals = matrix_values(lines, span[0], span[1], ref.group("key"))
+                if any(HOSTED.fullmatch(v) for v in vals):
+                    verdict = "bare"
+                    value = "%s -> matrix %s: %s" % (
+                        value, ref.group("key"),
+                        ", ".join(sorted(set(vals))))
             if verdict != "ok":
                 record(verdict, number, value)
     return found
