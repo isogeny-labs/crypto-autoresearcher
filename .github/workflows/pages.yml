@@ -67,7 +67,7 @@ jobs:
     # Two PR builds on 2026-11-03 spent the full 15 minutes in full-history
     # checkout before tests could start; the main publication build passed.
     timeout-minutes: 45
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -213,7 +213,7 @@ jobs:
     if: >-
       !github.event.pull_request.draft &&
       (github.event_name != 'pull_request')
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
     # Scoped to this job: the build needs neither, and a token that can
     # publish the site should not be live while arbitrary branch code runs.
     permissions:

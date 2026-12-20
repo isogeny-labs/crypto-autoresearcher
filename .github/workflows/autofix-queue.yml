@@ -87,7 +87,7 @@ jobs:
     if: >-
       !github.event.pull_request.draft &&
       (vars.AUTOFIX_PAUSED != 'true' && (github.event_name != 'pull_request' || github.event.label.name == 'autofix'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -173,7 +173,7 @@ jobs:
       !github.event.pull_request.draft &&
       (needs.triage.outputs.count != '' && needs.triage.outputs.count != '0')
     name: "#${{ matrix.pr.number }} (${{ matrix.pr.tier }})"
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
     # Two bounded attempts leave time to release labels and upload diagnostics.
     timeout-minutes: 25
     strategy:
