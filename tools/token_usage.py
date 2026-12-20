@@ -267,11 +267,13 @@ def _read_jsonl(path: str):
                     continue
 
 
-def _responses(path: str) -> list[dict]:
-    """One entry per API response (deduplicated by message id), in order."""
+def _responses(rows) -> list[dict]:
+    """One entry per API response (deduplicated by message id), in order.
+
+    `rows` is an iterable of parsed transcript records (see _read_jsonl)."""
     seen: dict[str, dict] = {}
     order: list[str] = []
-    for d in _read_jsonl(path):
+    for d in rows:
         if d.get("type") != "assistant":
             continue
         m = d.get("message") or {}
@@ -290,10 +292,10 @@ def _responses(path: str) -> list[dict]:
     return [dict(seen[k], id=k) for k in order]
 
 
-def _agent_results(main_path: str) -> dict[str, dict]:
-    """agentId -> the Agent tool result (type, model, final usage)."""
+def _agent_results(rows) -> dict[str, dict]:
+    """agentId -> the Agent tool result (type, model, final usage). `rows` as in _responses."""
     out = {}
-    for d in _read_jsonl(main_path):
+    for d in rows:
         r = d.get("toolUseResult")
         if isinstance(r, dict) and r.get("agentId"):
             out[r["agentId"]] = r
@@ -344,15 +346,17 @@ def session_record(prices: dict, path: str, outcome: dict | None = None) -> dict
             groups[key] = Group(agent, agent_type, model, tier_of(prices, model))
         return groups[key]
 
-    for r in _responses(main):
+    # The main transcript is parsed once and shared by both passes below.
+    main_rows = list(_read_jsonl(main))
+    for r in _responses(main_rows):
         group("main", "main", r["model"]).add(prices, Usage.from_api(r["usage"]))
 
-    results = _agent_results(main)
+    results = _agent_results(main_rows)
     for sub in sorted(glob.glob(os.path.join(sdir, "subagents", "agent-*.jsonl"))):
         aid = os.path.basename(sub)[len("agent-"):-len(".jsonl")]
         res = results.get(aid, {})
         atype = res.get("agentType") or "subagent"
-        responses = _responses(sub)
+        responses = _responses(_read_jsonl(sub))
         final = res.get("usage") or {}
         for i, r in enumerate(responses):
             u = Usage.from_api(r["usage"], output_exact=bool(r["stop_reason"]))
