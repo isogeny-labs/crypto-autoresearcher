@@ -6,6 +6,8 @@ name: Runner policy
 # runners are not ephemeral.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - '.github/workflows/**'
@@ -22,7 +24,7 @@ permissions:
 
 jobs:
   runner-labels:
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +32,7 @@ jobs:
           filter: blob:none
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /.github/workflows/
+            /.github/workflows/**
             /.github/actionlint.yaml
             /.github/scripts/check_runner_labels.py
             /.github/scripts/test_check_runner_labels.py
@@ -39,4 +41,5 @@ jobs:
           python3 -m unittest discover -s .github/scripts \
             -p 'test_check_runner_labels.py' -v
       - name: No job runs on a GitHub-hosted runner
-        run: python3 .github/scripts/check_runner_labels.py --root .
+        run: python3 .github/scripts/check_runner_labels.py --root . \
+          --require-fork-guard

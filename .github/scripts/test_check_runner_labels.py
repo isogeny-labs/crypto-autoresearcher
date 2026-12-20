@@ -13,18 +13,42 @@ MAC = ("${{ fromJSON(vars.MACOS_RUNS_ON || "
        "'[\"self-hosted\",\"macOS\",\"isogeny-mac\"]') }}")
 FALLBACK = ("${{ github.event.repository.private && "
             "(vars.RUNS_ON || 'wrx90') || 'ubuntu-24.04' }}")
+HOSTED_ONLY = ("${{ github.event_name == 'push' && "
+               "contains(vars.CRYPTO_EKS_WORKFLOWS, '|a.yml|') "
+               "&& 'crypto-eks-linux' || 'ubuntu-latest' }}")
+GUARD = ("(github.event_name == 'push' || ((github.event_name == 'pull_request' "
+         "|| github.event_name == 'pull_request_target') "
+         "&& github.event.pull_request.head.repo.full_name == github.repository))")
+GUARDED = "${{ %s && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}" % GUARD
 
 
 class Classify(unittest.TestCase):
     def test_bare_hosted_labels_are_rejected(self):
         for label in ("ubuntu-latest", "ubuntu-24.04", "ubuntu-24.04-arm",
                       "ubuntu-22.04", "macos-14", "macos-latest",
-                      "windows-latest", "windows-2022"):
+                      "macos-15-intel", "windows-latest", "windows-2022"):
             self.assertEqual(mod.classify(label), "bare", label)
 
     def test_quoted_bare_hosted_labels_are_rejected(self):
         self.assertEqual(mod.classify("'ubuntu-latest'"), "bare")
         self.assertEqual(mod.classify('"macos-14"'), "bare")
+
+    def test_inline_comment_does_not_hide_a_bare_label(self):
+        self.assertEqual(mod.classify("ubuntu-latest # temporary"), "bare")
+        self.assertEqual(mod.classify("'ubuntu-latest'  # why"), "bare")
+
+    def test_flow_sequence_does_not_hide_a_bare_label(self):
+        self.assertEqual(mod.classify("[ubuntu-latest]"), "bare")
+        self.assertEqual(mod.classify("[self-hosted, ubuntu-latest]"), "bare")
+
+    def test_self_hosted_flow_sequence_passes(self):
+        self.assertEqual(mod.classify("[self-hosted, Linux, X64, kata-kvm]"), "ok")
+
+    def test_expression_with_no_condition_is_a_bare_label(self):
+        self.assertEqual(mod.classify("${{ 'ubuntu-latest' }}"), "bare")
+
+    def test_expression_whose_only_route_is_hosted(self):
+        self.assertEqual(mod.classify(HOSTED_ONLY), "hosted-only")
 
     def test_self_hosted_labels_pass(self):
         for label in (SELF_HOSTED, MAC, "wrx90", "crypto-eks-linux",
@@ -34,29 +58,68 @@ class Classify(unittest.TestCase):
     def test_hosted_fallback_is_reported_not_bare(self):
         self.assertEqual(mod.classify(FALLBACK), "fallback")
 
-    def test_expression_without_hosted_label_passes(self):
-        self.assertEqual(
-            mod.classify("${{ vars.RUNS_ON || 'crypto-gke-linux' }}"), "ok")
-
     def test_label_that_merely_contains_a_version_passes(self):
         self.assertEqual(mod.classify("ubuntu-pool"), "ok")
         self.assertEqual(mod.classify("wrx90-8"), "ok")
 
+    def test_hash_inside_an_expression_is_not_a_comment(self):
+        self.assertEqual(
+            mod.classify("${{ vars.RUNS_ON || 'wrx90' }} # pinned"), "ok")
+
+
+class ForkGuard(unittest.TestCase):
+    """A pull_request_target event is not caught by an != 'pull_request' test."""
+
+    OLD = ("${{ (github.event_name != 'pull_request' "
+           "|| github.event.pull_request.head.repo.full_name == github.repository) "
+           "&& (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}")
+
+    def test_old_guard_is_rejected_for_a_public_repository(self):
+        self.assertEqual(mod.classify(self.OLD, public=True), "unguarded")
+
+    def test_allowlist_guard_is_accepted(self):
+        self.assertEqual(mod.classify(GUARDED, public=True), "fallback")
+
+    def test_unguarded_self_hosted_is_rejected_for_a_public_repository(self):
+        self.assertEqual(mod.classify(SELF_HOSTED, public=True), "unguarded")
+        self.assertEqual(mod.classify("wrx90", public=True), "unguarded")
+
+    def test_guard_is_not_required_for_a_private_repository(self):
+        self.assertEqual(mod.classify(SELF_HOSTED, public=False), "ok")
+
 
 class Scan(unittest.TestCase):
-    def _repo(self, body):
-        root = tempfile.mkdtemp()
+    def _repo(self, body, exemptions=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = tmp.name
         os.makedirs(os.path.join(root, ".github", "workflows"))
         with open(os.path.join(root, ".github", "workflows", "w.yml"), "w") as fh:
             fh.write(body)
+        if exemptions is not None:
+            with open(os.path.join(root, mod.EXEMPTIONS), "w") as fh:
+                fh.write(exemptions)
         return root
 
     def test_main_fails_on_a_bare_hosted_label(self):
         root = self._repo("jobs:\n  a:\n    runs-on: ubuntu-latest\n")
         self.assertEqual(mod.main(["--root", root]), 1)
 
+    def test_main_fails_on_a_hosted_only_expression(self):
+        root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % HOSTED_ONLY)
+        self.assertEqual(mod.main(["--root", root]), 1)
+
     def test_main_passes_on_self_hosted(self):
         root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root]), 0)
+
+    def test_block_sequence_hosted_label_is_caught(self):
+        root = self._repo("jobs:\n  a:\n    runs-on:\n      - ubuntu-latest\n")
+        self.assertEqual(mod.main(["--root", root]), 1)
+
+    def test_block_sequence_self_hosted_passes(self):
+        root = self._repo(
+            "jobs:\n  a:\n    runs-on:\n      - self-hosted\n      - Linux\n")
         self.assertEqual(mod.main(["--root", root]), 0)
 
     def test_fallback_passes_by_default_and_fails_under_strict(self):
@@ -64,13 +127,30 @@ class Scan(unittest.TestCase):
         self.assertEqual(mod.main(["--root", root]), 0)
         self.assertEqual(mod.main(["--root", root, "--strict"]), 1)
 
+    def test_fork_guard_is_only_required_when_asked(self):
+        root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root]), 0)
+        self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 1)
+
+    def test_guarded_route_passes_fork_guard_check(self):
+        root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % GUARDED)
+        self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 0)
+
     def test_commented_out_runs_on_is_ignored(self):
         root = self._repo("jobs:\n  a:\n    runs-on: %s\n# runs-on: ubuntu-latest\n"
                           % SELF_HOSTED)
         self.assertEqual(mod.main(["--root", root]), 0)
 
-    def test_missing_workflow_directory_is_not_an_error(self):
-        self.assertEqual(mod.main(["--root", tempfile.mkdtemp()]), 0)
+    def test_an_exempt_path_is_reported_but_does_not_fail(self):
+        root = self._repo("jobs:\n  a:\n    runs-on: ubuntu-latest\n",
+                          exemptions="# known gap\n.github/workflows/w.yml\n")
+        self.assertEqual(mod.main(["--root", root]), 0)
+
+    def test_empty_checkout_fails_closed(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.assertEqual(mod.main(["--root", tmp.name]), 1)
+        self.assertEqual(mod.main(["--root", tmp.name, "--allow-empty"]), 0)
 
 
 if __name__ == "__main__":
