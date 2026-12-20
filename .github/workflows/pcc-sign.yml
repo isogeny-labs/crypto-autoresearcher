@@ -23,8 +23,8 @@ concurrency:
 jobs:
   sign:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}sign"
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    if: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 20
     steps:
       # Checks out main itself, never the pull request's head: the secret is

@@ -16,8 +16,8 @@ defaults:
 jobs:
   python-and-container:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}python-and-container"
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,8 +61,8 @@ jobs:
       - run: docker run --rm research-kb:ci --help
   lean-export:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}lean-export"
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,8 +105,8 @@ jobs:
       - run: pytest tests/test_lean_audit.py -q
   terraform:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}terraform"
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     steps:
       - uses: actions/checkout@v4
         with:

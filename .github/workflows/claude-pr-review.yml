@@ -25,10 +25,8 @@ jobs:
     timeout-minutes: 15
     # Draft PRs are reviewed once they are marked ready. `@claude review` still
     # forces a review on a draft on demand.
-    if: >-
-      !github.event.pull_request.draft &&
-      (github.event.pull_request.draft == false)
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    if: ${{ (!github.event.pull_request.draft && (github.event.pull_request.draft == false)) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     env:
       # Keep this advisory job green when the optional direct-review service is
       # not configured. The step below makes the omission explicit in the log;

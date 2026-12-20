@@ -20,8 +20,8 @@ concurrency:
 jobs:
   changes:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}changes"
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 5
     outputs:
       workspace: ${{ steps.scope.outputs.formal_workspace }}
@@ -66,14 +66,11 @@ jobs:
   kernel-controls:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}kernel-controls"
     needs: changes
-    if: >-
-      (github.event.action != 'closed' || github.event.pull_request.merged) &&
-      !github.event.pull_request.draft &&
-      (!cancelled())
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft && (!cancelled())) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
     env:
       SCOPE_RESULT: ${{ needs.changes.result }}
       RUN_KERNEL: ${{ needs.changes.outputs.kernel }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 20
     steps:
       - name: Require a complete CI scope decision
@@ -202,14 +199,11 @@ jobs:
   formal-workspace:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}formal workspace (lake build + axiom audit)"
     needs: changes
-    if: >-
-      (github.event.action != 'closed' || github.event.pull_request.merged) &&
-      !github.event.pull_request.draft &&
-      (!cancelled())
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft && (!cancelled())) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
     env:
       BUILD_WORKSPACE: ${{ needs.changes.outputs.workspace }}
       SCOPE_RESULT: ${{ needs.changes.result }}
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || github.event_name == 'release' || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name == github.repository)) && (vars.RUNS_ON || 'wrx90') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     # Hosted run 40046183587 spent ~20 min restoring/building Mathlib and then
     # reached only target 21/84 before the 25 min job limit cancelled the audit.
     # Keep enough time for the entire non-vacuous per-target proof gate.

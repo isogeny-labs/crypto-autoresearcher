@@ -128,9 +128,40 @@ class Scan(unittest.TestCase):
         self.assertEqual(mod.main(["--root", root, "--strict"]), 1)
 
     def test_fork_guard_is_only_required_when_asked(self):
-        root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % SELF_HOSTED)
+        root = self._repo("on:\n  pull_request:\njobs:\n  a:\n    runs-on: %s\n"
+                          % SELF_HOSTED)
         self.assertEqual(mod.main(["--root", root]), 0)
         self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 1)
+
+    def test_no_guard_needed_when_nothing_untrusted_can_trigger(self):
+        root = self._repo("on:\n  push:\n    branches: [main]\njobs:\n"
+                          "  a:\n    runs-on: %s\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 0)
+
+    def test_guard_in_the_job_if_satisfies_the_check(self):
+        root = self._repo(
+            "on:\n  pull_request:\njobs:\n  a:\n"
+            "    if: ${{ %s }}\n    runs-on: %s\n" % (mod.FORK_GUARD, SELF_HOSTED))
+        self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 0)
+
+    def test_association_guard_in_the_job_if_satisfies_the_check(self):
+        root = self._repo(
+            "on:\n  issue_comment:\njobs:\n  a:\n"
+            "    if: ${{ contains(fromJSON('[\"OWNER\"]'), "
+            "github.event.comment.author_association) }}\n"
+            "    runs-on: %s\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 0)
+
+    def test_comment_triggered_job_without_a_guard_is_rejected(self):
+        root = self._repo("on:\n  issue_comment:\njobs:\n  a:\n"
+                          "    runs-on: %s\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root, "--require-fork-guard"]), 1)
+
+    def test_multiline_expression_is_folded_before_classifying(self):
+        root = self._repo(
+            "on:\n  push:\njobs:\n  a:\n    runs-on: ${{ inputs.runner_label\n"
+            "      || 'ubuntu-22.04' }}\n")
+        self.assertEqual(mod.main(["--root", root]), 1)
 
     def test_guarded_route_passes_fork_guard_check(self):
         root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % GUARDED)
@@ -155,3 +186,27 @@ class Scan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SequenceGuard(unittest.TestCase):
+    def test_self_hosted_sequence_is_unguarded_in_a_public_repository(self):
+        self.assertEqual(
+            mod.classify("[self-hosted, Linux, X64, kata-kvm]", public=True),
+            "unguarded")
+
+    def test_self_hosted_sequence_is_fine_in_a_private_repository(self):
+        self.assertEqual(
+            mod.classify("[self-hosted, Linux, X64, kata-kvm]"), "ok")
+
+
+class Triggers(unittest.TestCase):
+    def test_permissions_issues_write_is_not_an_issues_trigger(self):
+        text = ("on:\n  schedule:\n    - cron: \"0 6 * * *\"\n"
+                "  workflow_dispatch:\n\npermissions:\n  contents: write\n"
+                "  issues: write\n")
+        self.assertEqual(mod.workflow_triggers(text),
+                         {"schedule", "workflow_dispatch"})
+
+    def test_inline_on_list_is_read(self):
+        self.assertEqual(mod.workflow_triggers("on: [push, pull_request]\n"),
+                         {"push", "pull_request"})

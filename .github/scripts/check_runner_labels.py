@@ -87,7 +87,8 @@ def flow_items(value: str) -> list[str] | None:
 
 
 def classify(value: str, public: bool = False,
-             target_trigger: bool = False) -> str:
+             target_trigger: bool = False, job_if: str = "",
+             untrusted: bool = True) -> str:
     """Return bare, hosted-only, unguarded, fallback or ok."""
     value = strip_comment(value)
     if not value:
@@ -95,11 +96,18 @@ def classify(value: str, public: bool = False,
 
     items = flow_items(value)
     if items is not None:
-        return "bare" if any(HOSTED.fullmatch(i) for i in items) else "ok"
+        if any(HOSTED.fullmatch(i) for i in items):
+            return "bare"
+        # A self-hosted label list carries no guard of its own, so in a public
+        # repository a fork's pull request reaches it.
+        if (public and untrusted and not job_if
+                and any(SELF_HOSTED.search(i) for i in items)):
+            return "unguarded"
+        return "ok"
 
     if "${{" in value:
         if not HOSTED.search(value):
-            return ("unguarded" if public and not _guarded(value, target_trigger)
+            return ("unguarded" if public and not _guarded(value, target_trigger, job_if, untrusted)
                     else "ok")
         # A hosted label inside an expression with no conditional at all is
         # just a hosted label spelled the long way.
@@ -107,7 +115,7 @@ def classify(value: str, public: bool = False,
             return "bare"
         if not SELF_HOSTED.search(value):
             return "hosted-only"
-        return ("unguarded" if public and not _guarded(value, target_trigger)
+        return ("unguarded" if public and not _guarded(value, target_trigger, job_if, untrusted)
                 else "fallback")
 
     label = unquote(value)
@@ -123,8 +131,16 @@ def classify(value: str, public: bool = False,
 BYPASS = re.compile(r"github\.event_name\s*!=\s*'pull_request'")
 
 
-def _guarded(value: str, target_trigger: bool = False) -> bool:
+def _guarded(value: str, target_trigger: bool = False, job_if: str = "",
+             untrusted: bool = True) -> bool:
     if not SELF_HOSTED.search(value):
+        return True
+    # Nothing untrusted can trigger this workflow, so no guard is needed.
+    if not untrusted:
+        return True
+    # The guard may sit in the job's `if:`, which is where skipping a fork's
+    # pull request outright puts it.
+    if FORK_GUARD in job_if or "author_association" in job_if:
         return True
     if FORK_GUARD not in value or BYPASS.search(value):
         return False
@@ -153,35 +169,136 @@ def read_exemptions(root: str) -> set[str]:
     return out
 
 
+def _join(lines: list[str], index: int) -> tuple[str, int]:
+    """Return a runs-on value with its continuation lines folded in."""
+    match = RUNS_ON.match(lines[index])
+    value = match.group("rest").strip()
+    used = 1
+    if value.count("${{") > value.count("}}"):
+        for nxt in lines[index + 1:]:
+            value += " " + nxt.strip()
+            used += 1
+            if value.count("${{") <= value.count("}}"):
+                break
+    return " ".join(value.split()), used
+
+
+def _job_spans(lines: list[str]) -> list[tuple[int, int, int]]:
+    """(start, end, body_indent) for each job under `jobs:`."""
+    top = next((i for i, l in enumerate(lines)
+                if re.match(r"^jobs:\s*$", l)), None)
+    if top is None:
+        return []
+    depth = next((len(l) - len(l.lstrip()) for l in lines[top + 1:]
+                  if l.strip() and not l.lstrip().startswith("#")), 2)
+    spans, cur = [], None
+    for i in range(top + 1, len(lines)):
+        line = lines[i]
+        if not line.strip():
+            continue
+        ind = len(line) - len(line.lstrip())
+        if ind == depth and re.match(r"^\s*[A-Za-z0-9_.-]+:", line):
+            if cur is not None:
+                spans.append((cur, i, depth + 2))
+            cur = i
+        elif ind < depth:
+            break
+    if cur is not None:
+        spans.append((cur, len(lines), depth + 2))
+    return spans
+
+
+def _job_if(lines: list[str], start: int, end: int, body: int) -> str:
+    for i in range(start, end):
+        line = lines[i]
+        if not line.strip():
+            continue
+        if len(line) - len(line.lstrip()) != body:
+            continue
+        if not re.match(r"^\s*if:", line):
+            continue
+        rest = line.split("if:", 1)[1].strip()
+        if rest and rest not in ("|", ">", "|-", ">-", "|+", ">+"):
+            return rest
+        out = []
+        for nxt in lines[i + 1:]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= body:
+                break
+            out.append(nxt.strip())
+        return " ".join(p for p in out if p)
+    return ""
+
+
+UNTRUSTED_EVENTS = {
+    "pull_request", "pull_request_target", "issue_comment", "issues",
+    "pull_request_review", "pull_request_review_comment", "workflow_run",
+    "repository_dispatch", "discussion", "discussion_comment", "watch", "fork",
+}
+
+
+def workflow_triggers(text: str) -> set[str]:
+    """The event names under `on:`, and nothing else in the file.
+
+    Read the whole file and `issues: write` under `permissions:` looks like
+    an `issues:` trigger.
+    """
+    match = re.search(r"^on:\s*$", text, re.M)
+    if not match:
+        inline = re.search(r"^on:\s*(.+)$", text, re.M)
+        if not inline:
+            return set()
+        raw = inline.group(1).strip()
+        if raw.startswith("["):
+            return {t.strip().strip("'\"") for t in raw[1:-1].split(",")}
+        return {raw}
+    out = set()
+    for line in text[match.end():].splitlines():
+        if line.strip() and not line.startswith((" ", "\t")):
+            break
+        key = re.match(r"^  ([a-z_]+):", line)
+        if key:
+            out.add(key.group(1))
+    return out
+
+
 def scan(paths: list[str], root: str, public: bool) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for path in paths:
         text = open(path, encoding="utf-8").read()
         lines = text.splitlines()
-        target_trigger = re.search(r"^\s+pull_request_target:", text, re.M) is not None
-        for number, line in enumerate(lines, start=1):
-            match = RUNS_ON.match(line)
-            if not match:
+        target_trigger = "pull_request_target" in workflow_triggers(text)
+        triggers = workflow_triggers(text)
+        untrusted = bool(triggers & UNTRUSTED_EVENTS)
+        spans = _job_spans(lines)
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+
+        def record(verdict, number, value):
+            found.setdefault(verdict, []).append(
+                "%s:%d: %s" % (rel, number, value[:200]))
+
+        i = 0
+        while i < len(lines):
+            if not RUNS_ON.match(lines[i]):
+                i += 1
                 continue
-            value = match.group("rest").strip()
+            value, used = _join(lines, i)
+            number = i + 1
+            i += used
             if not value:
-                # Block sequence: the labels are on the lines that follow.
-                value = "[%s]" % ",".join(
-                    SEQ_ITEM.match(nxt).group("item")
-                    for nxt in lines[number:]
-                    if SEQ_ITEM.match(nxt)
-                    and len(SEQ_ITEM.match(nxt).group("indent"))
-                    > len(match.group("indent"))
-                ) if any(SEQ_ITEM.match(n) for n in lines[number:number + 1]) else ""
-                if not value or value == "[]":
+                seq = [SEQ_ITEM.match(n).group("item")
+                       for n in lines[number:]
+                       if SEQ_ITEM.match(n)]
+                if not seq:
                     continue
+                value = "[%s]" % ",".join(seq)
+            # A guard may live in the job's `if:` instead of in runs-on.
+            span = next((s for s in spans if s[0] < number <= s[1]), None)
+            cond = _job_if(lines, span[0], span[1], span[2]) if span else ""
             verdict = classify(value, public=public,
-                               target_trigger=target_trigger)
+                               target_trigger=target_trigger,
+                               job_if=cond, untrusted=untrusted)
             if verdict != "ok":
-                rel = os.path.relpath(path, root).replace(os.sep, "/")
-                found.setdefault(verdict, []).append(
-                    "%s:%d: %s" % (rel, number, value)
-                )
+                record(verdict, number, value)
     return found
 
 
