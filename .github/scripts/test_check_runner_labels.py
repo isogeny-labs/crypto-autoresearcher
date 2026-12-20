@@ -210,3 +210,54 @@ class Triggers(unittest.TestCase):
     def test_inline_on_list_is_read(self):
         self.assertEqual(mod.workflow_triggers("on: [push, pull_request]\n"),
                          {"push", "pull_request"})
+
+
+class PolicyWorkflowInvocation(unittest.TestCase):
+    """The gate is only worth having if CI can actually run it.
+
+    A `run:` written as a plain scalar with a `\\` line continuation folds to
+    one line with the backslash intact, so the gate was handed `\\` as an
+    argument and argparse exited 2 -- a red check that never scanned anything.
+    """
+
+    def _policy_files(self):
+        root = os.path.dirname(os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))))
+        found = []
+        for name in ("runner-policy.yml", "workflow-lint.yml"):
+            path = os.path.join(root, ".github", "workflows", name)
+            if os.path.exists(path):
+                found.append(path)
+        return found
+
+    def test_gate_command_parses_to_a_valid_argv(self):
+        import shlex
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("pyyaml not installed")
+        checked = 0
+        for path in self._policy_files():
+            doc = yaml.safe_load(open(path, encoding="utf-8"))
+            for job in (doc.get("jobs") or {}).values():
+                for step in job.get("steps") or []:
+                    run = step.get("run") or ""
+                    if "check_runner_labels.py" not in run:
+                        continue
+                    for line in run.replace("\\\n", " ").splitlines():
+                        if "check_runner_labels.py" not in line:
+                            continue
+                        args = shlex.split(line)
+                        if len(args) < 2 or not args[1].endswith(
+                                "check_runner_labels.py"):
+                            continue  # e.g. `python3 -m unittest ... -p '...'`
+                        self.assertNotIn("\\", args, "%s: stray continuation" % path)
+                        self.assertEqual(args[0], "python3", args)
+                        known = {"--root", ".", "--strict", "--allow-empty",
+                                 "--require-fork-guard"}
+                        for arg in args[2:]:
+                            self.assertIn(arg, known,
+                                          "%s: unexpected argument %r" % (path, arg))
+                        checked += 1
+        if not checked:
+            self.skipTest("no policy workflow invokes the gate")
