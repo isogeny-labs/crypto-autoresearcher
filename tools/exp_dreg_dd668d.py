@@ -429,9 +429,20 @@ def rank_profile(gens, nvars: int = 8, dmax: int = D_MAX):
 def count_solutions(gens, nvars: int = 8) -> int:
     """Common zeros over F_2^nvars. In the quotient ring F_2[b]/(b^2+b) an ideal is
     the unit ideal exactly when this is 0, whatever degree 1 first enters at."""
+    # Same count as the plain form (point a is a zero when every generator has an
+    # even number of monomials m with m a submask of a), with the parity tracked
+    # in a loop and the scan stopping at the first odd generator.
+    masks = [tuple(g) for g in gens]
     n = 0
     for a in range(1 << nvars):
-        if all(sum(1 for m in g if (a & m) == m) % 2 == 0 for g in gens):
+        for g in masks:
+            odd = False
+            for m in g:
+                if (a & m) == m:
+                    odd = not odd
+            if odd:
+                break
+        else:
             n += 1
     return n
 
