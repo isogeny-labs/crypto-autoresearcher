@@ -47,9 +47,9 @@ concurrency:
 jobs:
   kb:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}kb"
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
     timeout-minutes: 20
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     steps:
       - uses: actions/checkout@v4
         with:

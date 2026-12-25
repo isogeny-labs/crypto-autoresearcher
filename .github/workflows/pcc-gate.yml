@@ -27,8 +27,8 @@ concurrency:
 jobs:
   gate:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}gate"
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 15
     steps:
       # On a pull request HEAD is the merge commit and HEAD^1 the base tip, so
@@ -149,8 +149,8 @@ jobs:
 
   standalone-pcc:
     name: PCC unit controls and shared-code parity
-    if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
+    if: ${{ ((github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 15
     permissions:
       contents: read

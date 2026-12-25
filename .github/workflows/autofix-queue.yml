@@ -84,10 +84,8 @@ env:
 
 jobs:
   triage:
-    if: >-
-      !github.event.pull_request.draft &&
-      (vars.AUTOFIX_PAUSED != 'true' && (github.event_name != 'pull_request' || github.event.label.name == 'autofix'))
-    runs-on: ubuntu-latest
+    if: ${{ (!github.event.pull_request.draft && (vars.AUTOFIX_PAUSED != 'true' && (github.event_name != 'pull_request' || github.event.label.name == 'autofix'))) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -169,11 +167,9 @@ jobs:
 
   fix:
     needs: triage
-    if: >-
-      !github.event.pull_request.draft &&
-      (needs.triage.outputs.count != '' && needs.triage.outputs.count != '0')
+    if: ${{ (!github.event.pull_request.draft && (needs.triage.outputs.count != '' && needs.triage.outputs.count != '0')) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
     name: "#${{ matrix.pr.number }} (${{ matrix.pr.tier }})"
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     # Two bounded attempts leave time to release labels and upload diagnostics.
     timeout-minutes: 25
     strategy:

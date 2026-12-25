@@ -18,10 +18,8 @@ concurrency:
 
 jobs:
   size:
-    if: >-
-      !github.event.pull_request.draft &&
-      (github.event_name == 'pull_request')
-    runs-on: ubuntu-latest
+    if: ${{ (!github.event.pull_request.draft && (github.event_name == 'pull_request')) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -78,10 +76,8 @@ jobs:
           exit 1
 
   artifacts:
-    if: >-
-      !github.event.pull_request.draft &&
-      (github.event_name == 'pull_request')
-    runs-on: ubuntu-latest
+    if: ${{ (!github.event.pull_request.draft && (github.event_name == 'pull_request')) && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 10
     permissions:
       contents: read
