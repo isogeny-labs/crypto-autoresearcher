@@ -19,7 +19,7 @@ jobs:
   protocol:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}protocol"
     if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -61,12 +61,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 7
           name: boolean-protocol-smoke
           path: /tmp/groebner-smoke
   m5gb-bridge:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}m5gb-bridge"
     if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +112,7 @@ jobs:
   julia-adapter:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}julia-adapter"
     if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -158,12 +159,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          retention-days: 7
           name: julia-adapter-environment
           path: .ci-julia/*toml
   polybori-adapter:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}polybori-adapter"
     if: ${{ (github.event.action != 'closed' || github.event.pull_request.merged) && !github.event.pull_request.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 15
     container:
       image: sagemath/sagemath:10.6

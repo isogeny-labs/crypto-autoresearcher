@@ -31,7 +31,7 @@ jobs:
   scope:
     name: "${{ github.event_name == 'pull_request_target' && 'post-merge / ' || '' }}scope"
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.merged) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     timeout-minutes: 5
     outputs:
       run_sweep: ${{ steps.scope.outputs.run_sweep }}
@@ -95,7 +95,7 @@ jobs:
     # that run finished its artifact upload at 21m34s and was then cancelled
     # by the former 20-minute limit. Keep the full census and allow headroom.
     timeout-minutes: 30
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
     permissions:
       contents: read
       issues: write
@@ -219,6 +219,7 @@ jobs:
         if: always() && steps.health_cache.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: portfolio-health-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: coordination/portfolio_health/latest.json
           if-no-files-found: error
