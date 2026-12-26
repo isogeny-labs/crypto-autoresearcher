@@ -1,0 +1,45 @@
+name: Runner policy
+# No workflow job may run on a GitHub-hosted runner: every job targets the
+# self-hosted fleets, selectable with the RUNS_ON repository variable.
+# This repository is public, so a pull request from a fork keeps a hosted
+# runner: it may edit the gate script this job runs, and the self-hosted
+# runners are not ephemeral.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+      - '.github/scripts/check_runner_labels.py'
+      - '.github/scripts/test_check_runner_labels.py'
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.workflow_ref || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  runner-labels:
+    if: ${{ ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ${{ vars.RUNS_ON || 'wrx90' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/**
+            /.github/actionlint.yaml
+            /.github/scripts/check_runner_labels.py
+            /.github/scripts/test_check_runner_labels.py
+      - name: Gate's own tests
+        run: |
+          python3 -m unittest discover -s .github/scripts \
+            -p 'test_check_runner_labels.py' -v
+      - name: No job runs on a GitHub-hosted runner
+        run: python3 .github/scripts/check_runner_labels.py --root . --require-fork-guard --strict
