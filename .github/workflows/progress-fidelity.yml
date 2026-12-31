@@ -34,7 +34,9 @@ jobs:
             /tools/progress_fidelity.py
             /tools/progress_dashboard.py
             /tools/progress_metrics.py
+            /tools/lead_atlas.py
             /tools/vault/
+            /knowledge/leads/ecdlp/
             /tests/__init__.py
           sparse-checkout-cone-mode: false
       - name: Unlock research vault (AES-256)
@@ -74,6 +76,11 @@ jobs:
         run: |
           [ "$SCOPE_RESULT" = success ] || exit 1
           [ "$RUN_PROGRESS" = true ] || [ "$RUN_PROGRESS" = false ] || exit 1
+      - name: Enforce atlas evidence-stage allocation
+        run: |
+          python3 -m pip install --quiet PyYAML
+          python3 -B knowledge/leads/ecdlp/maturity_inventory.py --check
+          PYTHONPATH=. python3 -B -m unittest discover -s knowledge/leads/ecdlp -p test_maturity_inventory.py
       - name: No submitted claims or checker changes
         if: steps.scope.outputs.progress == 'false'
         run: echo "Progress fidelity unchanged; required check completed without scanning unrelated files."
