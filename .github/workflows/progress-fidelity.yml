@@ -35,6 +35,7 @@ jobs:
             /tools/progress_dashboard.py
             /tools/progress_metrics.py
             /tools/vault/
+            /knowledge/leads/ecdlp/
             /tests/__init__.py
           sparse-checkout-cone-mode: false
       - name: Unlock research vault (AES-256)
@@ -74,6 +75,14 @@ jobs:
         run: |
           [ "$SCOPE_RESULT" = success ] || exit 1
           [ "$RUN_PROGRESS" = true ] || [ "$RUN_PROGRESS" = false ] || exit 1
+      - name: Enforce atlas evidence-stage allocation
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path --default-toolchain 1.101.0
+          fi
+          cargo test --locked --manifest-path knowledge/leads/ecdlp/maturity-rs/Cargo.toml
+          cargo run --locked --manifest-path knowledge/leads/ecdlp/maturity-rs/Cargo.toml
       - name: No submitted claims or checker changes
         if: steps.scope.outputs.progress == 'false'
         run: echo "Progress fidelity unchanged; required check completed without scanning unrelated files."
